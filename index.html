@@ -1,0 +1,1737 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sao Kê PDF → Excel</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
+
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1e2d45;
+    --accent: #00d4ff;
+    --accent2: #7c3aed;
+    --accent3: #10b981;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --danger: #ef4444;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Be Vietnam Pro', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Header */
+  header {
+    text-align: center;
+    margin-bottom: 52px;
+    animation: fadeDown 0.6s ease;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(0,212,255,0.1);
+    border: 1px solid rgba(0,212,255,0.25);
+    border-radius: 20px;
+    padding: 4px 14px;
+    font-size: 11px;
+    font-family: 'Space Mono', monospace;
+    color: var(--accent);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 20px;
+  }
+
+  .badge::before {
+    content: '';
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 2s infinite;
+  }
+
+  h1 {
+    font-size: clamp(32px, 5vw, 52px);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -1.5px;
+  }
+
+  h1 span {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    margin-top: 12px;
+    font-size: 15px;
+    font-weight: 300;
+  }
+
+  /* Upload Zone */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 20px;
+    padding: 60px 40px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    background: var(--surface);
+    position: relative;
+    overflow: hidden;
+    animation: fadeUp 0.6s ease 0.1s both;
+  }
+
+  .upload-zone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, rgba(0,212,255,0.05) 0%, transparent 70%);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 0 40px rgba(0,212,255,0.1), 0 20px 60px rgba(0,0,0,0.3);
+  }
+
+  .upload-zone:hover::before, .upload-zone.dragover::before { opacity: 1; }
+
+  .upload-icon {
+    width: 72px; height: 72px;
+    margin: 0 auto 20px;
+    background: linear-gradient(135deg, rgba(0,212,255,0.15), rgba(124,58,237,0.15));
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    border: 1px solid rgba(0,212,255,0.2);
+  }
+
+  .upload-zone h3 {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  .upload-zone p {
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .upload-zone .hint {
+    display: inline-block;
+    margin-top: 16px;
+    padding: 6px 16px;
+    background: rgba(0,212,255,0.08);
+    border-radius: 20px;
+    font-size: 12px;
+    color: var(--accent);
+    font-family: 'Space Mono', monospace;
+  }
+
+  #fileInput { display: none; }
+
+  /* Progress */
+  .progress-section {
+    display: none;
+    animation: fadeUp 0.4s ease;
+  }
+
+  .progress-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px 32px;
+  }
+
+  .progress-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+
+  .progress-label {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--accent);
+    font-family: 'Space Mono', monospace;
+  }
+
+  .progress-pct {
+    font-size: 13px;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+  }
+
+  .progress-bar {
+    height: 6px;
+    background: var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 3px;
+    width: 0%;
+    transition: width 0.3s ease;
+    position: relative;
+  }
+
+  .progress-fill::after {
+    content: '';
+    position: absolute;
+    right: 0; top: 0; bottom: 0;
+    width: 30px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3));
+    animation: shimmer 1s infinite;
+  }
+
+  .steps {
+    display: flex;
+    gap: 8px;
+    margin-top: 20px;
+    flex-wrap: wrap;
+  }
+
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    transition: all 0.3s;
+  }
+
+  .step.active { color: var(--accent); border-color: rgba(0,212,255,0.3); background: rgba(0,212,255,0.08); }
+  .step.done { color: var(--accent3); border-color: rgba(16,185,129,0.3); background: rgba(16,185,129,0.08); }
+  .step-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  /* Preview Section */
+  .preview-section {
+    display: none;
+    animation: fadeUp 0.5s ease;
+    margin-top: 32px;
+  }
+
+  .section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+
+  .section-title {
+    font-size: 16px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .section-title .tag {
+    font-size: 11px;
+    font-family: 'Space Mono', monospace;
+    padding: 2px 8px;
+    background: rgba(124,58,237,0.15);
+    border: 1px solid rgba(124,58,237,0.3);
+    border-radius: 4px;
+    color: #a78bfa;
+  }
+
+  /* Info cards row */
+  .info-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .info-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 20px;
+  }
+
+  .info-card-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+    font-family: 'Space Mono', monospace;
+  }
+
+  .info-card-value {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--accent);
+    font-family: 'Space Mono', monospace;
+  }
+
+  .info-card-value.green { color: var(--accent3); }
+  .info-card-value.purple { color: #a78bfa; }
+
+  /* Table */
+  .table-wrapper {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .table-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .table-info {
+    font-size: 13px;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+  }
+
+  .table-info strong {
+    color: var(--text);
+  }
+
+  .table-scroll {
+    overflow-x: auto;
+    max-height: 400px;
+    overflow-y: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+
+  th {
+    background: #0d1525;
+    padding: 12px 16px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--accent);
+    white-space: nowrap;
+    border-bottom: 1px solid var(--border);
+    font-family: 'Space Mono', monospace;
+  }
+
+  td {
+    padding: 11px 16px;
+    border-bottom: 1px solid rgba(30,45,69,0.6);
+    color: var(--text);
+    white-space: nowrap;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  tr:hover td {
+    background: rgba(0,212,255,0.03);
+  }
+
+  tr:nth-child(even) td {
+    background: rgba(255,255,255,0.01);
+  }
+
+  /* Column detection badge */
+  .col-type {
+    display: inline-block;
+    font-size: 9px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    margin-left: 4px;
+    vertical-align: middle;
+    font-family: 'Space Mono', monospace;
+  }
+  .col-type.date { background: rgba(0,212,255,0.15); color: var(--accent); }
+  .col-type.amount { background: rgba(16,185,129,0.15); color: var(--accent3); }
+  .col-type.text { background: rgba(124,58,237,0.15); color: #a78bfa; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 24px;
+    border-radius: 10px;
+    border: none;
+    font-family: 'Be Vietnam Pro', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), #0099cc);
+    color: #000;
+  }
+
+  .btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(0,212,255,0.3);
+  }
+
+  .btn-secondary {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .btn-secondary:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .btn-export {
+    background: linear-gradient(135deg, var(--accent3), #059669);
+    color: #fff;
+    font-size: 15px;
+    padding: 14px 32px;
+  }
+
+  .btn-export:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(16,185,129,0.3);
+  }
+
+  .btn-export:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  /* Action bar */
+  .action-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 28px;
+    padding: 20px 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+  }
+
+  .action-info {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .action-info strong {
+    color: var(--text);
+    display: block;
+    font-size: 15px;
+    margin-bottom: 2px;
+  }
+
+  /* Error */
+  .error-box {
+    display: none;
+    background: rgba(239,68,68,0.08);
+    border: 1px solid rgba(239,68,68,0.3);
+    border-radius: 12px;
+    padding: 16px 20px;
+    color: #fca5a5;
+    font-size: 14px;
+    margin-top: 16px;
+    animation: fadeUp 0.3s ease;
+  }
+
+  /* Summary stats */
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .stat-card.blue::before { background: linear-gradient(90deg, var(--accent), transparent); }
+  .stat-card.green::before { background: linear-gradient(90deg, var(--accent3), transparent); }
+  .stat-card.purple::before { background: linear-gradient(90deg, #7c3aed, transparent); }
+  .stat-card.orange::before { background: linear-gradient(90deg, #f59e0b, transparent); }
+
+  .stat-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+    font-family: 'Space Mono', monospace;
+  }
+
+  .stat-value {
+    font-size: 22px;
+    font-weight: 700;
+    font-family: 'Space Mono', monospace;
+  }
+
+  .stat-card.blue .stat-value { color: var(--accent); }
+  .stat-card.green .stat-value { color: var(--accent3); }
+  .stat-card.purple .stat-value { color: #a78bfa; }
+  .stat-card.orange .stat-value { color: #f59e0b; }
+
+  .stat-sub {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  /* Column mapping editor */
+  .col-map {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+
+  .col-map-title {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 14px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .col-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .col-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    font-family: 'Space Mono', monospace;
+  }
+
+  .col-tag .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .col-tag.date { border-color: rgba(0,212,255,0.3); }
+  .col-tag.date .dot { background: var(--accent); }
+  .col-tag.amount { border-color: rgba(16,185,129,0.3); }
+  .col-tag.amount .dot { background: var(--accent3); }
+  .col-tag.text { border-color: rgba(124,58,237,0.3); }
+  .col-tag.text .dot { background: #7c3aed; }
+
+  /* Animations */
+  @keyframes fadeDown {
+    from { opacity: 0; transform: translateY(-20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  @keyframes shimmer {
+    0% { transform: translateX(-30px); }
+    100% { transform: translateX(30px); }
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid rgba(0,212,255,0.3);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  /* Success */
+  .success-toast {
+    display: none;
+    position: fixed;
+    bottom: 30px;
+    right: 30px;
+    background: rgba(16,185,129,0.15);
+    border: 1px solid rgba(16,185,129,0.4);
+    border-radius: 12px;
+    padding: 14px 20px;
+    color: var(--accent3);
+    font-size: 14px;
+    font-weight: 500;
+    z-index: 1000;
+    animation: fadeUp 0.3s ease;
+    backdrop-filter: blur(10px);
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+  /* Page count indicator */
+  /* ── Bank Selector ── */
+  .step-label-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 14px;
+    font-family: 'Space Mono', monospace;
+  }
+  .step-num {
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #000;
+    font-size: 11px;
+    font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .bank-grid { display: flex; gap: 12px; flex-wrap: wrap; }
+  .bank-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 20px 28px;
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    min-width: 130px;
+    animation: fadeUp 0.4s ease both;
+  }
+  .bank-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .bank-card.selected { border-color: var(--accent); background: rgba(0,212,255,0.06); box-shadow: 0 0 20px rgba(0,212,255,0.12); }
+  .bank-card.coming { opacity: 0.5; cursor: not-allowed; }
+  .bank-card.coming:hover { transform: none; border-color: var(--border); }
+  .bank-logo { font-size: 28px; }
+  .bank-name { font-size: 14px; font-weight: 700; }
+  .bank-sub { font-size: 11px; color: var(--muted); font-family: 'Space Mono', monospace; }
+  .bank-check { position: absolute; top: 8px; right: 10px; font-size: 12px; color: var(--accent); font-weight: 700; display: none; }
+  .bank-card.selected .bank-check { display: block; }
+
+  .page-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-family: 'Space Mono', monospace;
+    color: var(--muted);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 3px 10px;
+    border-radius: 20px;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="badge">✦ Auto-detect • PDF Parser • Excel Export</div>
+    <h1>Sao Kê PDF<br><span>→ Excel</span></h1>
+    <p class="subtitle">Tự động nhận diện cấu trúc bảng — hỗ trợ mọi ngân hàng</p>
+  </header>
+
+  <!-- Step 1: Bank Selector -->
+  <div id="bankSelectorSection">
+    <div class="step-label-top">
+      <span class="step-num">01</span>
+      <span>Chọn ngân hàng</span>
+    </div>
+    <div class="bank-grid" id="bankGrid">
+      <div class="bank-card selected" data-bank="mbbank" onclick="selectBank(this)">
+        <div class="bank-logo">🏦</div>
+        <div class="bank-name">MB Bank</div>
+        <div class="bank-sub">Template chuẩn</div>
+        <div class="bank-check">✓</div>
+      </div>
+      <div class="bank-card" data-bank="auto" onclick="selectBank(this)">
+        <div class="bank-logo">🔍</div>
+        <div class="bank-name">Auto-detect</div>
+        <div class="bank-sub">Ngân hàng khác</div>
+        <div class="bank-check">✓</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: Upload -->
+  <div id="uploadSection" style="margin-top:28px;">
+    <div class="step-label-top">
+      <span class="step-num">02</span>
+      <span>Tải lên file PDF</span>
+    </div>
+    <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+      <div class="upload-icon">📄</div>
+      <h3>Kéo thả hoặc chọn file PDF</h3>
+      <p id="uploadHint">File sao kê MB Bank dạng text</p>
+      <span class="hint">PDF • Tối đa 50MB</span>
+      <input type="file" id="fileInput" accept=".pdf">
+    </div>
+
+    <!-- Debug mode -->
+    <div style="margin-top:12px;text-align:center;">
+      <label style="font-size:12px;color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+        <input type="file" id="debugFileInput" accept=".pdf" style="display:none">
+        <span onclick="document.getElementById('debugFileInput').click()"
+              style="padding:6px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);cursor:pointer;">
+          🔍 Debug: Xem raw text PDF
+        </span>
+      </label>
+    </div>
+
+    <div class="error-box" id="errorBox"></div>
+
+    <!-- Debug output panel -->
+    <div id="debugPanel" style="display:none;margin-top:16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;">
+      <div style="padding:12px 16px;background:var(--surface2);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-family:'Space Mono',monospace;font-size:12px;color:var(--accent);">🔍 Debug Output</span>
+        <div style="display:flex;gap:8px;">
+          <button onclick="copyDebug()" style="padding:4px 12px;background:var(--surface);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:11px;cursor:pointer;">Copy</button>
+          <button onclick="document.getElementById('debugPanel').style.display='none'" style="padding:4px 12px;background:var(--surface);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:11px;cursor:pointer;">✕ Đóng</button>
+        </div>
+      </div>
+      <pre id="debugOutput" style="padding:16px;font-family:'Space Mono',monospace;font-size:11px;color:#94a3b8;overflow:auto;max-height:500px;white-space:pre-wrap;word-break:break-all;line-height:1.6;"></pre>
+    </div>
+  </div>
+
+  <!-- Progress -->
+  <div class="progress-section" id="progressSection" style="margin-top:24px;">
+    <div class="progress-card">
+      <div class="progress-header">
+        <span class="progress-label" id="progressLabel">Đang xử lý...</span>
+        <span class="progress-pct" id="progressPct">0%</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <div class="steps">
+        <div class="step" id="step1"><div class="step-dot"></div>Đọc PDF</div>
+        <div class="step" id="step2"><div class="step-dot"></div>Trích xuất text</div>
+        <div class="step" id="step3"><div class="step-dot"></div>Áp template</div>
+        <div class="step" id="step4"><div class="step-dot"></div>Extract dữ liệu</div>
+        <div class="step" id="step5"><div class="step-dot"></div>Hoàn tất</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Preview Section -->
+  <div class="preview-section" id="previewSection">
+    <div class="section-header">
+      <div class="section-title">
+        📊 Kết quả phân tích
+        <span class="tag" id="bankDetected">MB Bank</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span class="page-badge" id="pageCount">— trang</span>
+        <button class="btn btn-secondary" onclick="resetAll()">↩ Tải lại</button>
+      </div>
+    </div>
+    <div class="summary-grid" id="summaryGrid"></div>
+    <div class="col-map" id="colMapSection">
+      <div class="col-map-title">🔍 Cột đã nhận diện</div>
+      <div class="col-tags" id="colTags"></div>
+    </div>
+    <div class="table-wrapper">
+      <div class="table-toolbar">
+        <span class="table-info">Hiển thị <strong id="rowShown">—</strong> / <strong id="rowTotal">—</strong> giao dịch</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-secondary" id="showAllBtn" onclick="showAllRows()" style="padding:7px 14px;font-size:12px;">Xem tất cả</button>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table id="previewTable">
+          <thead id="tableHead"></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="action-bar">
+      <div class="action-info">
+        <strong id="actionTitle">Sẵn sàng xuất</strong>
+        <span id="actionSub">Dữ liệu đã được chuẩn hóa, sẵn sàng export</span>
+      </div>
+      <button class="btn btn-export" id="exportBtn" onclick="exportExcel()">
+        ⬇ Xuất file Excel
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="success-toast" id="successToast">✅ Xuất Excel thành công!</div>
+
+<script>
+  // ═══════════════════════════════════════════════════════════════════════════
+  // BANK TEMPLATES — Hardcoded column definitions per bank
+  // Thêm ngân hàng mới: thêm entry vào BANK_TEMPLATES
+  // ═══════════════════════════════════════════════════════════════════════════
+  const BANK_TEMPLATES = {
+
+    mbbank: {
+      name: 'MB Bank',
+      headers: [
+        'Ngày',
+        'Số bút toán',
+        'Phát sinh nợ',
+        'Phát sinh có',
+        'Nội dung',
+        'Đơn vị thụ hưởng/Đơn vị chuyển',
+        'Tài khoản',
+        'Ngân hàng đối tác'
+      ],
+      // Từng keyword độc lập — match trên TOÀN BỘ block header (gồm cả dòng phụ VN+EN)
+      // cần match >= minKeywords để xác nhận header block
+      headerKeywords: [
+        /ngày/i,
+        /bút\s*toán|transaction/i,
+        /phát\s*sinh|debit|credit/i,
+        /nội\s*dung|detail/i,
+        /tài\s*khoản|account/i,
+        /ngân\s*hàng|bank/i,
+        /thụ\s*hưởng|beneficiary/i,
+      ],
+      minKeywords: 4,          // cần match ít nhất 4/7 keywords
+      // MB Bank: header block gồm 2-3 dòng Y liên tiếp (VN line, EN line, italic sub-line)
+      // Chúng ta gom tất cả items trong window ~30px Y để build colBounds
+      headerWindowPx: 35,
+      // Số dòng Y cần skip sau khi tìm được header block (để bỏ qua dòng EN + sub-line)
+      headerRowCount: 3,
+      // Validator dòng data: cột 0 phải là ngày dd/mm/yyyy
+      isDataRow: (cells) => /^\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{4}$/.test((cells[0]||'').trim()),
+      colCount: 8,
+      colTypes: ['date','text','amount','amount','text','text','text','text'],
+    }
+
+    // ── THÊM NGÂN HÀNG MỚI Ở ĐÂY ──
+    // vcb: { name: 'Vietcombank', headers: [...], ... }
+    // bidv: { name: 'BIDV', headers: [...], ... }
+  };
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // AUTO-DETECT ENGINE — tự suy ra cấu trúc từ PDF, không cần template cứng
+  // ═══════════════════════════════════════════════════════════════════════════
+  // Keyword chung để nhận diện header bảng giao dịch của bất kỳ ngân hàng nào
+  const AUTO_HEADER_KEYWORDS = [
+    /ngày|date/i,
+    /số\s*(bút\s*toán|ct|gd|tham\s*chiếu|reference|transaction)/i,
+    /phát\s*sinh|nợ|có|debit|credit|amount|số\s*tiền/i,
+    /nội\s*dung|diễn\s*giải|mô\s*tả|detail|description/i,
+    /tài\s*khoản|account/i,
+    /ngân\s*hàng|bank/i,
+    /thụ\s*hưởng|beneficiary|người\s*(nhận|chuyển)/i,
+    /số\s*dư|balance/i,
+    /stt|no\b|#\b/i,
+  ];
+
+  async function autoDetectAndProcess(pdf, totalPages) {
+    // 1. Quét trang 2 trước (sạch nhất), fallback các trang tiếp
+    const scanOrder = totalPages >= 2
+      ? [2, 3, 1].filter(p => p <= totalPages)
+      : [1];
+
+    let bestResult = null;
+    let bestPage   = -1;
+    let bestItems  = [];
+
+    for (const p of scanOrder) {
+      const items = await getRawItems(pdf, p);
+      const lines = groupItemsByY(items);
+
+      // Tìm dòng/block có nhiều keyword match nhất VÀ X-spread rộng (đa cột)
+      for (let li = 0; li < lines.length; li++) {
+        const anchorY = lines[li].y;
+
+        // Gom block ±35px
+        const blockLines = [];
+        let lastIdx = li;
+        let startIdx = li;
+        for (let lj = li - 1; lj >= 0 && lj >= li - 3; lj--) {
+          if (lines[lj].y - anchorY <= 35) startIdx = lj; else break;
+        }
+        for (let lj = startIdx; lj < lines.length; lj++) {
+          if (Math.abs(lines[lj].y - anchorY) > 35) break;
+          blockLines.push(lines[lj]); lastIdx = lj;
+        }
+
+        const blockText  = blockLines.map(l => l.items.map(i => i.str).join(' ')).join(' ');
+        const blockItems = blockLines.flatMap(l => l.items);
+        const xs = blockItems.map(i => i.transform[4]);
+        const xSpread = xs.length > 1 ? Math.max(...xs) - Math.min(...xs) : 0;
+
+        // Cần X-spread >= 200px (bảng đa cột) và match >= 3 keyword
+        if (xSpread < 200) continue;
+
+        let kwMatch = 0;
+        for (const kw of AUTO_HEADER_KEYWORDS) { if (kw.test(blockText)) kwMatch++; }
+        if (kwMatch < 3) continue;
+
+        // Chọn block tốt nhất: nhiều keyword + nhiều items
+        if (!bestResult || kwMatch > bestResult.kwMatch ||
+            (kwMatch === bestResult.kwMatch && blockItems.length > bestItems.length)) {
+          bestResult = { lastHeaderLineIdx: lastIdx, kwMatch, blockLines };
+          bestPage   = p;
+          bestItems  = blockItems;
+        }
+      }
+      if (bestResult && bestResult.kwMatch >= 4) break; // đủ tốt rồi
+    }
+
+    if (!bestResult || bestItems.length < 2) return null;
+
+    // 2. Tự suy ra số cột từ X-clustering
+    const sorted = [...bestItems].sort((a, b) => a.transform[4] - b.transform[4]);
+    const clusters = [];
+    let cur = [sorted[0]];
+    for (let i = 1; i < sorted.length; i++) {
+      const prevRight = cur[cur.length-1].transform[4] + (cur[cur.length-1].width || 15);
+      const curLeft   = sorted[i].transform[4];
+      if (curLeft - prevRight > 10) { clusters.push(cur); cur = [sorted[i]]; }
+      else cur.push(sorted[i]);
+    }
+    clusters.push(cur);
+
+    const colCount = clusters.length;
+    const colBounds = [...clusters.map(c => Math.min(...c.map(i => i.transform[4]))), Infinity];
+
+    // 3. Tự suy ra tên cột từ text của mỗi cluster
+    // Lấy text từ dòng đầu của block (dòng tiếng Việt — thường là dòng có Y cao nhất)
+    const topLine = bestResult.blockLines.reduce((a, b) => a.y > b.y ? a : b);
+    const detectedHeaders = clusters.map((cluster, ci) => {
+      const clusterX = Math.min(...cluster.map(i => i.transform[4]));
+      const nextX    = ci < clusters.length - 1
+        ? Math.min(...clusters[ci+1].map(i => i.transform[4]))
+        : Infinity;
+      // Tìm items trong topLine thuộc cột này
+      const cellItems = topLine.items.filter(item => {
+        const x = item.transform[4];
+        return x >= clusterX - 12 && x < nextX - 12;
+      });
+      const text = cellItems.map(i => i.str.trim()).join(' ').trim();
+      return text || `Cột ${ci + 1}`;
+    });
+
+    // 4. Tự suy ra colTypes từ tên cột
+    const colTypes = detectedHeaders.map(h => {
+      if (/ngày|date/i.test(h))                                      return 'date';
+      if (/phát\s*sinh|nợ|có|debit|credit|amount|tiền|số\s*dư/i.test(h)) return 'amount';
+      return 'text';
+    });
+
+    // 5. Tạo dynamic template
+    return {
+      name: 'Auto-detected',
+      headers:        detectedHeaders,
+      colCount,
+      colTypes,
+      colBounds,
+      headerKeywords: AUTO_HEADER_KEYWORDS,
+      minKeywords:    3,
+      headerWindowPx: 35,
+      isDataRow: (cells) => /^\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}/.test((cells[0]||'').trim()),
+      _autoDetected:  true,
+      _foundOnPage:   bestPage,
+    };
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // STATE
+  // ═══════════════════════════════════════════════════════════════════════════
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  let allRows = [];
+  let headers = [];
+  let currentTemplate = BANK_TEMPLATES.mbbank;
+  let showingAll = false;
+  const PREVIEW_LIMIT = 50;
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // BANK SELECTOR
+  // ═══════════════════════════════════════════════════════════════════════════
+  function selectBank(el) {
+    const bank = el.dataset.bank;
+    document.querySelectorAll('.bank-card').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    if (bank === 'auto') {
+      currentTemplate = null; // null = auto-detect mode
+      document.getElementById('uploadHint').textContent =
+        'File sao kê bất kỳ ngân hàng — tự động nhận diện cấu trúc';
+      document.getElementById('bankDetected').textContent = 'Auto-detected';
+    } else if (BANK_TEMPLATES[bank]) {
+      currentTemplate = BANK_TEMPLATES[bank];
+      document.getElementById('uploadHint').textContent =
+        `File sao kê ${currentTemplate.name} dạng text`;
+      document.getElementById('bankDetected').textContent = currentTemplate.name;
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // DRAG & DROP / FILE INPUT
+  // ═══════════════════════════════════════════════════════════════════════════
+  const uploadZone = document.getElementById('uploadZone');
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+  uploadZone.addEventListener('drop', e => {
+    e.preventDefault(); uploadZone.classList.remove('dragover');
+    const f = e.dataTransfer.files[0];
+    if (f && f.type === 'application/pdf') processFile(f);
+    else showError('Vui lòng chọn file PDF hợp lệ.');
+  });
+  document.getElementById('fileInput').addEventListener('change', e => {
+    if (e.target.files[0]) processFile(e.target.files[0]);
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // MAIN PROCESS
+  // ═══════════════════════════════════════════════════════════════════════════
+  async function processFile(file) {
+    hideError();
+    document.getElementById('uploadSection').style.display = 'none';
+    document.getElementById('bankSelectorSection').style.display = 'none';
+    document.getElementById('progressSection').style.display = 'block';
+    document.getElementById('previewSection').style.display = 'none';
+
+    try {
+      setProgress(10, 'Đang đọc file PDF...', 0);
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      const totalPages = pdf.numPages;
+      document.getElementById('pageCount').textContent = totalPages + ' trang';
+
+      setProgress(25, 'Đang trích xuất text...', 1);
+      await sleep(100);
+
+      // ── Chọn template: hardcode hoặc auto-detect ──────────────────────────
+      let tmpl = currentTemplate;
+
+      if (!tmpl) {
+        // AUTO-DETECT MODE
+        setProgress(35, 'Auto-detect: đang phân tích cấu trúc bảng...', 2);
+        tmpl = await autoDetectAndProcess(pdf, totalPages);
+        if (!tmpl) {
+          throw new Error(
+            'Auto-detect không tìm thấy bảng giao dịch.\n' +
+            'Thử: Chạy Debug để xem raw text, sau đó gửi kết quả để tạo template chính xác.'
+          );
+        }
+        console.log('[Auto-detect] Template:', tmpl);
+      } else {
+        setProgress(40, `Áp template ${tmpl.name} — ${tmpl.colCount} cột...`, 2);
+        await sleep(150);
+      }
+
+      // ── BƯỚC 1: Lấy colBounds ─────────────────────────────────────────────
+      // Auto-detect: colBounds đã được tính trong autoDetectAndProcess()
+      // Template cứng: quét trang 2 để lấy X positions chính xác
+      setProgress(30, 'Đang xác định ranh giới cột...', 2);
+      let colBounds = null;
+      let headerFoundPage = -1;
+
+      if (tmpl._autoDetected && tmpl.colBounds) {
+        // Auto-detect đã có sẵn colBounds
+        colBounds = tmpl.colBounds;
+        headerFoundPage = tmpl._foundOnPage;
+        console.log(`[Auto] colBounds from page ${headerFoundPage}:`, colBounds);
+      } else {
+        // Template cứng: quét trang 2 → 3 → 1
+        const scanOrder = totalPages >= 2
+          ? [2, 3, 1].filter(p => p <= totalPages)
+          : [1];
+        for (const p of scanOrder) {
+          const items = await getRawItems(pdf, p);
+          const lines = groupItemsByY(items);
+          const result = findHeaderBlock(lines, tmpl);
+          if (result && result.allHeaderItems.length >= tmpl.colCount) {
+            colBounds = buildColumnBounds(result.allHeaderItems, tmpl.colCount);
+            headerFoundPage = p;
+            console.log(`[Header] page=${p}, items=${result.allHeaderItems.length}, bounds:`, colBounds);
+            break;
+          }
+        }
+      }
+
+      if (!colBounds) {
+        throw new Error('Không tìm thấy header bảng.\nHãy kiểm tra: đúng template ngân hàng chưa?');
+      }
+
+      window._colBounds = colBounds;
+      setProgress(45, `Header OK — ${tmpl.colCount} cột. Đang đọc ${totalPages} trang...`, 3);
+
+      // ── BƯỚC 2: Extract data từ tất cả các trang ─────────────────────────────
+      const dataRows = [];
+
+      for (let p = 1; p <= totalPages; p++) {
+        if (p % 30 === 0 || p === totalPages) {
+          const pct = 45 + Math.round((p / totalPages) * 45);
+          setProgress(pct, `Đang xử lý trang ${p} / ${totalPages}...`, 3);
+          await sleep(0);
+        }
+
+        const items = await getRawItems(pdf, p);
+        const lines  = groupItemsByY(items);
+
+        // Tìm vị trí header block trên trang này (có thể lặp lại mỗi trang)
+        const headerResult = findHeaderBlock(lines, tmpl);
+        let dataStart = 0;
+
+        if (headerResult) {
+          // Bắt đầu data = dòng ngay sau dòng Y thấp nhất của header block
+          dataStart = headerResult.lastHeaderLineIdx + 1;
+        } else if (p === 1) {
+          // Trang 1 không thấy header = skip toàn trang (chỉ có info TK)
+          continue;
+        }
+        // Trang 2+ không tìm thấy header → dataStart = 0 (trang tiếp theo của data)
+
+        for (let li = dataStart; li < lines.length; li++) {
+          const line = lines[li];
+          const lineText = line.items.map(i => i.str).join(' ').trim();
+
+          if (!lineText || lineText.length < 3) continue;
+          if (/chứng\s*từ|automatically\s*exported|mbbank.*system/i.test(lineText)) continue;
+          if (/^trang\s*\d+/i.test(lineText.trim())) continue;
+          if (isHeaderBlockText(lineText, tmpl)) continue;
+          if (/^(tổng\s*phát\s*sinh|tổng\s*cộng|total|grand\s*total|số\s*dư\s*(đầu|cuối)\s*kỳ|opening|closing\s*balance)/i.test(lineText.trim())) continue;
+          // Skip dòng chữ ký / lập biểu / kiểm soát
+          if (/lập\s*biểu|kiểm\s*soát|issued\s*by|supervisor/i.test(lineText)) continue;
+
+          const cells = mapItemsToColumns(line.items, colBounds, tmpl.colCount);
+
+          if (tmpl.isDataRow(cells)) {
+            dataRows.push(cells);
+          } else if (dataRows.length > 0) {
+            const hasContent   = cells.some(c => c.trim());
+            const firstColEmpty = !cells[0].trim();
+            if (hasContent && firstColEmpty) {
+              const prev = dataRows[dataRows.length - 1];
+              for (let ci = 0; ci < tmpl.colCount; ci++) {
+                if (cells[ci].trim()) {
+                  prev[ci] = prev[ci] ? prev[ci] + ' ' + cells[ci].trim() : cells[ci].trim();
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (dataRows.length === 0) {
+        throw new Error(
+          `Không tìm thấy dữ liệu giao dịch.\n` +
+          `Hãy kiểm tra:\n• Đúng template ngân hàng chưa?\n• File PDF có dạng text không (copy được chữ)?`
+        );
+      }
+
+      headers = tmpl.headers;
+      allRows  = dataRows;
+
+      setProgress(100, 'Hoàn tất!', 4);
+      await sleep(400);
+
+      document.getElementById('progressSection').style.display = 'none';
+      renderPreview(file.name, totalPages, tmpl);
+
+    } catch (err) {
+      document.getElementById('progressSection').style.display = 'none';
+      document.getElementById('uploadSection').style.display = 'block';
+      document.getElementById('bankSelectorSection').style.display = 'block';
+      showError(err.message || 'Đã xảy ra lỗi khi xử lý file.');
+      console.error(err);
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // PDF HELPERS
+  // ═══════════════════════════════════════════════════════════════════════════
+  async function getRawItems(pdf, pageNum) {
+    const page    = await pdf.getPage(pageNum);
+    const content = await page.getTextContent();
+    return content.items.filter(i => i.str && i.str.trim());
+  }
+
+  function groupItemsByY(items) {
+    if (!items.length) return [];
+    const sorted = [...items].sort((a, b) => {
+      const dy = b.transform[5] - a.transform[5];
+      if (Math.abs(dy) > 3) return dy;
+      return a.transform[4] - b.transform[4];
+    });
+    const lines = [];
+    let curY = null, curLine = [];
+    for (const item of sorted) {
+      const y = item.transform[5];
+      if (curY === null || Math.abs(y - curY) > 3) {
+        if (curLine.length) lines.push({ y: curY, items: curLine });
+        curY = y; curLine = [item];
+      } else {
+        curLine.push(item);
+      }
+    }
+    if (curLine.length) lines.push({ y: curY, items: curLine });
+    return lines;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // HEADER BLOCK FINDER — xử lý header nhiều dòng Y
+  // ═══════════════════════════════════════════════════════════════════════════
+  /**
+   * MB Bank header trải ra 2-3 dòng Y (VN + EN + italic sub).
+   * Chiến lược:
+   *   1. Duyệt từng dòng, gom text của dòng đó + các dòng Y lân cận (trong window px)
+   *   2. Nếu text gộp match >= minKeywords → đây là header block
+   *   3. Trả về tất cả items trong block (để build colBounds chính xác)
+   *      và lastHeaderLineIdx (dòng cuối của block, để biết data bắt đầu ở đâu)
+   */
+  function findHeaderBlock(lines, tmpl) {
+    const window_px = tmpl.headerWindowPx || 35;
+    const minKw     = tmpl.minKeywords || 4;
+
+    for (let li = 0; li < lines.length; li++) {
+      // Gom lines trong window_px phía trên VÀ phía dưới dòng hiện tại
+      // (header MB Bank: "Đơn vị thụ hưởng" ở Y cao hơn ~6px so với dòng chính)
+      const anchorY = lines[li].y;
+      const blockLines = [];
+      let lastIdx = li;
+
+      // Quét lùi lên để bắt dòng nằm trên anchor (Y lớn hơn trong PDF coord)
+      let startIdx = li;
+      for (let lj = li - 1; lj >= 0 && lj >= li - 3; lj--) {
+        if (lines[lj].y - anchorY <= window_px) startIdx = lj;
+        else break;
+      }
+
+      // Gom từ startIdx xuống trong window_px
+      for (let lj = startIdx; lj < lines.length; lj++) {
+        const dy = Math.abs(lines[lj].y - anchorY);
+        if (dy > window_px) break;
+        blockLines.push(lines[lj]);
+        lastIdx = lj;
+      }
+
+      // Gộp toàn bộ text
+      const blockText = blockLines.map(l => l.items.map(i => i.str).join(' ')).join(' ');
+      let matched = 0;
+      for (const kw of tmpl.headerKeywords) {
+        if (kw.test(blockText)) matched++;
+      }
+
+      if (matched >= minKw) {
+        // Lấy TẤT CẢ items từ toàn bộ block (để không bỏ sót cột nào)
+        const allHeaderItems = blockLines.flatMap(l => l.items);
+
+        // Lọc bỏ items quá ngắn hoặc là text nhiễu (ví dụ "chuyển" đứng một mình)
+        // Giữ lại items có X unique để build column bounds
+        return {
+          allHeaderItems,
+          lastHeaderLineIdx: lastIdx,
+          matchedKeywords: matched,
+        };
+      }
+    }
+    return null;
+  }
+
+  // Dùng để skip khi gặp lại header trong data pages
+  function isHeaderBlockText(text, tmpl) {
+    let matched = 0;
+    for (const kw of tmpl.headerKeywords) {
+      if (kw.test(text)) matched++;
+    }
+    return matched >= (tmpl.minKeywords || 4);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // COLUMN BOUNDARY BUILDER — từ X tọa độ của header items
+  // ═══════════════════════════════════════════════════════════════════════════
+  function buildColumnBounds(headerItems, numCols) {
+    if (!headerItems || headerItems.length === 0) return null;
+    const sorted = [...headerItems].sort((a, b) => a.transform[4] - b.transform[4]);
+
+    // Cluster theo X: gap > 10px = cột mới
+    const clusters = [];
+    let cur = [sorted[0]];
+    for (let i = 1; i < sorted.length; i++) {
+      const prevRight = cur[cur.length-1].transform[4] + (cur[cur.length-1].width || 15);
+      const curLeft   = sorted[i].transform[4];
+      if (curLeft - prevRight > 10) { clusters.push(cur); cur = [sorted[i]]; }
+      else cur.push(sorted[i]);
+    }
+    clusters.push(cur);
+
+    let bounds = clusters.map(c => Math.min(...c.map(i => i.transform[4])));
+    console.log(`[buildColumnBounds] ${bounds.length} clusters → expected ${numCols}:`, bounds);
+
+    // Điều chỉnh về đúng numCols
+    while (bounds.length > numCols) {
+      let minGap = Infinity, minIdx = 0;
+      for (let i = 0; i < bounds.length - 1; i++) {
+        if (bounds[i+1] - bounds[i] < minGap) { minGap = bounds[i+1] - bounds[i]; minIdx = i; }
+      }
+      bounds.splice(minIdx + 1, 1);
+    }
+    while (bounds.length < numCols) {
+      let maxGap = 0, maxIdx = 0;
+      for (let i = 0; i < bounds.length - 1; i++) {
+        if (bounds[i+1] - bounds[i] > maxGap) { maxGap = bounds[i+1] - bounds[i]; maxIdx = i; }
+      }
+      bounds.splice(maxIdx + 1, 0, Math.round(bounds[maxIdx] + maxGap / 2));
+    }
+    return [...bounds, Infinity];
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // MAP ITEMS TO COLUMNS by X coordinate
+  // ═══════════════════════════════════════════════════════════════════════════
+  function mapItemsToColumns(items, colBounds, numCols) {
+    const cells = Array(numCols).fill('');
+    for (const item of items) {
+      const x    = item.transform[4];
+      const text = item.str.trim();
+      if (!text) continue;
+      // Tìm cột: item thuộc cột i nếu colBounds[i] - tolerance <= x < colBounds[i+1] - tolerance
+      let colIdx = numCols - 1;
+      for (let ci = 0; ci < colBounds.length - 1; ci++) {
+        // Tolerance: 12px về bên trái (items đôi khi render lệch nhẹ)
+        if (x >= colBounds[ci] - 12 && x < colBounds[ci+1] - 12) {
+          colIdx = ci;
+          break;
+        }
+      }
+      cells[colIdx] = cells[colIdx] ? cells[colIdx] + ' ' + text : text;
+    }
+    return cells;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // RENDER PREVIEW
+  // ═══════════════════════════════════════════════════════════════════════════
+  function renderPreview(filename, pageCount, tmpl) {
+    document.getElementById('bankDetected').textContent = tmpl.name;
+    document.getElementById('pageCount').textContent = pageCount + ' trang';
+
+    // Stats
+    const debitIdx  = tmpl.colTypes.findIndex((t,i) => t === 'amount' && /nợ|debit/i.test(tmpl.headers[i]));
+    const creditIdx = tmpl.colTypes.findIndex((t,i) => t === 'amount' && /có|credit/i.test(tmpl.headers[i]));
+    let totalDebit = 0, totalCredit = 0;
+    allRows.forEach(r => {
+      if (debitIdx  >= 0) totalDebit  += parseNum(r[debitIdx]);
+      if (creditIdx >= 0) totalCredit += parseNum(r[creditIdx]);
+    });
+
+    document.getElementById('summaryGrid').innerHTML = `
+      <div class="stat-card blue">
+        <div class="stat-label">Tổng giao dịch</div>
+        <div class="stat-value">${allRows.length.toLocaleString('vi')}</div>
+        <div class="stat-sub">${pageCount} trang PDF</div>
+      </div>
+      <div class="stat-card purple">
+        <div class="stat-label">Số cột</div>
+        <div class="stat-value">${tmpl.colCount}</div>
+        <div class="stat-sub">Template ${tmpl.name}</div>
+      </div>
+      ${debitIdx >= 0 ? `<div class="stat-card orange">
+        <div class="stat-label">Tổng Nợ</div>
+        <div class="stat-value">${formatMoney(totalDebit)}</div>
+        <div class="stat-sub">VND</div>
+      </div>` : ''}
+      ${creditIdx >= 0 ? `<div class="stat-card green">
+        <div class="stat-label">Tổng Có</div>
+        <div class="stat-value">${formatMoney(totalCredit)}</div>
+        <div class="stat-sub">VND</div>
+      </div>` : ''}
+    `;
+
+    document.getElementById('colTags').innerHTML = tmpl.headers.map((h, i) => `
+      <div class="col-tag ${tmpl.colTypes[i]}">
+        <div class="dot"></div>${escHtml(h)}
+        <span style="font-size:9px;opacity:0.6">${tmpl.colTypes[i]==='date'?'Ngày':tmpl.colTypes[i]==='amount'?'Số tiền':'Text'}</span>
+      </div>`).join('');
+
+    document.getElementById('tableHead').innerHTML = '<tr>' +
+      tmpl.headers.map((h,i) =>
+        `<th>${escHtml(h)}<span class="col-type ${tmpl.colTypes[i]}">${
+          tmpl.colTypes[i]==='date'?'DATE':tmpl.colTypes[i]==='amount'?'NUM':'TXT'
+        }</span></th>`
+      ).join('') + '</tr>';
+
+    renderTableRows(PREVIEW_LIMIT);
+
+    document.getElementById('actionTitle').textContent =
+      `${allRows.length} giao dịch · ${tmpl.colCount} cột · ${pageCount} trang`;
+    document.getElementById('actionSub').textContent =
+      `Nguồn: ${filename} — Ngân hàng: ${tmpl.name}`;
+    document.getElementById('previewSection').style.display = 'block';
+  }
+
+  function renderTableRows(limit) {
+    const rows = limit ? allRows.slice(0, limit) : allRows;
+    document.getElementById('tableBody').innerHTML = rows.map(row =>
+      `<tr>${row.map(cell => `<td title="${escHtml(cell)}">${escHtml(cell)}</td>`).join('')}</tr>`
+    ).join('');
+    document.getElementById('rowShown').textContent = rows.length.toLocaleString('vi');
+    document.getElementById('rowTotal').textContent  = allRows.length.toLocaleString('vi');
+    document.getElementById('showAllBtn').style.display =
+      (allRows.length > PREVIEW_LIMIT && limit) ? 'inline-flex' : 'none';
+  }
+
+  function showAllRows() { showingAll = true; renderTableRows(null); }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // EXPORT EXCEL
+  // ═══════════════════════════════════════════════════════════════════════════
+  function exportExcel() {
+    if (!allRows.length) return;
+    const btn = document.getElementById('exportBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<div class="spinner"></div> Đang xuất...';
+
+    setTimeout(() => {
+      try {
+        const tmpl = currentTemplate;
+        const wb   = XLSX.utils.book_new();
+
+        // Sheet 1: Giao Dịch
+        const ws = XLSX.utils.aoa_to_sheet([tmpl.headers, ...allRows]);
+        ws['!cols'] = tmpl.headers.map((h, ci) => ({
+          wch: Math.min(
+            Math.max(h.length, ...allRows.slice(0,100).map(r => (r[ci]||'').length)) + 4,
+            50
+          )
+        }));
+        XLSX.utils.book_append_sheet(wb, ws, 'Giao Dịch');
+
+        // Sheet 2: Tổng Hợp
+        const amtIdxs = tmpl.colTypes
+          .map((t,i) => t === 'amount' ? i : -1)
+          .filter(i => i >= 0);
+        if (amtIdxs.length > 0) {
+          const sumRows = [['Thống kê', 'Giá trị']];
+          sumRows.push(['Tổng số giao dịch', allRows.length]);
+          sumRows.push(['Ngân hàng', tmpl.name]);
+          amtIdxs.forEach(i => {
+            const total = allRows.reduce((s,r) => s + parseNum(r[i]), 0);
+            const count = allRows.filter(r => parseNum(r[i]) > 0).length;
+            sumRows.push([`Tổng ${tmpl.headers[i]}`, total]);
+            sumRows.push([`Số dòng có ${tmpl.headers[i]}`, count]);
+          });
+          const ws2 = XLSX.utils.aoa_to_sheet(sumRows);
+          ws2['!cols'] = [{ wch: 35 }, { wch: 22 }];
+          XLSX.utils.book_append_sheet(wb, ws2, 'Tổng Hợp');
+        }
+
+        const safeName = tmpl.name.replace(/\s+/g, '_').toLowerCase();
+        XLSX.writeFile(wb, `saoke_${safeName}.xlsx`);
+
+        btn.disabled = false;
+        btn.innerHTML = '⬇ Xuất file Excel';
+        const toast = document.getElementById('successToast');
+        toast.style.display = 'block';
+        setTimeout(() => toast.style.display = 'none', 3000);
+      } catch (e) {
+        btn.disabled = false;
+        btn.innerHTML = '⬇ Xuất file Excel';
+        showError('Lỗi khi xuất Excel: ' + e.message);
+      }
+    }, 100);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // RESET / UI HELPERS
+  // ═══════════════════════════════════════════════════════════════════════════
+  function resetAll() {
+    allRows = []; headers = []; showingAll = false;
+    window._colBounds = null;
+    document.getElementById('uploadSection').style.display = 'block';
+    document.getElementById('bankSelectorSection').style.display = 'block';
+    document.getElementById('previewSection').style.display = 'none';
+    document.getElementById('progressSection').style.display = 'none';
+    document.getElementById('fileInput').value = '';
+    hideError();
+  }
+
+  function setProgress(pct, label, stepIdx) {
+    document.getElementById('progressFill').style.width = pct + '%';
+    document.getElementById('progressPct').textContent = pct + '%';
+    if (label) document.getElementById('progressLabel').textContent = label;
+    ['step1','step2','step3','step4','step5'].forEach((s,i) => {
+      document.getElementById(s).className =
+        'step' + (i < stepIdx ? ' done' : i === stepIdx ? ' active' : '');
+    });
+  }
+
+  function showError(msg) {
+    const box = document.getElementById('errorBox');
+    box.innerHTML = '⚠ ' + msg.replace(/\n/g, '<br>');
+    box.style.display = 'block';
+  }
+  function hideError() { document.getElementById('errorBox').style.display = 'none'; }
+
+  function parseNum(str) {
+    if (!str) return 0;
+    return parseFloat(str.toString().replace(/[^\d\-\.]/g, '')) || 0;
+  }
+  function formatMoney(n) {
+    if (n >= 1e9) return (n/1e9).toFixed(1) + 'B';
+    if (n >= 1e6) return (n/1e6).toFixed(1) + 'M';
+    if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+    return n.toLocaleString('vi');
+  }
+  function escHtml(str) {
+    return String(str||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  // ═══════════════════════════════════════════════════════════════════════════
+  // DEBUG MODE — Đọc raw text từ PDF để kiểm tra
+  // ═══════════════════════════════════════════════════════════════════════════
+  document.getElementById('debugFileInput').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const panel  = document.getElementById('debugPanel');
+    const output = document.getElementById('debugOutput');
+    output.textContent = '⏳ Đang đọc PDF...\n';
+    panel.style.display = 'block';
+
+    try {
+      const buf = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      const totalPages = pdf.numPages;
+      let report = `📄 File: ${file.name}\n📑 Tổng trang: ${totalPages}\n`;
+      report += '═'.repeat(60) + '\n\n';
+
+      // Quét trang 1, 2, 3 — ưu tiên hiện trang 2 trước
+      const debugPages = totalPages >= 2
+        ? [2, 3, 1].filter(p => p <= Math.min(3, totalPages))
+        : [1];
+      for (const p of debugPages) {
+        const items = await getRawItems(pdf, p);
+        const lines = groupItemsByY(items);
+
+        report += `${'─'.repeat(60)}\n`;
+        report += `TRANG ${p} — ${lines.length} dòng Y\n`;
+        report += `${'─'.repeat(60)}\n`;
+
+        lines.forEach((line, li) => {
+          const lineText = line.items.map(i => i.str).join(' ').trim();
+          const xPositions = line.items.map(i => Math.round(i.transform[4]));
+          const xMin = Math.min(...xPositions);
+          const xMax = Math.max(...xPositions);
+
+          // Highlight nếu có thể là header
+          const tmpl = currentTemplate;
+          let kwMatched = 0;
+          for (const kw of tmpl.headerKeywords) {
+            if (kw.test(lineText)) kwMatched++;
+          }
+          const marker = kwMatched >= 3 ? `  ◀ HEADER? (${kwMatched} kw)` :
+                         tmpl.isDataRow(lineText.split(/\s{2,}/)) ? '  ◀ DATA?' : '';
+
+          report += `[${String(li).padStart(2,'0')}] Y=${Math.round(line.y).toString().padStart(4)} `;
+          report += `X(${xMin.toString().padStart(3)}→${xMax.toString().padStart(3)}) `;
+          report += `items=${String(line.items.length).padStart(2)} | `;
+          report += `"${lineText.substring(0, 80)}"${marker}\n`;
+
+          // In từng item riêng nếu dòng có thể là header
+          if (kwMatched >= 2) {
+            line.items.forEach(item => {
+              const x = Math.round(item.transform[4]);
+              const y = Math.round(item.transform[5]);
+              report += `       item X=${x.toString().padStart(4)} Y=${y.toString().padStart(4)} w=${Math.round(item.width||0).toString().padStart(3)} → "${item.str}"\n`;
+            });
+          }
+        });
+
+        // Thử findHeaderBlock
+        const result = findHeaderBlock(lines, currentTemplate || {
+          headerKeywords: AUTO_HEADER_KEYWORDS, minKeywords: 3, headerWindowPx: 35
+        });
+        if (result) {
+          report += `\n✅ findHeaderBlock() → TÌM THẤY tại lastLineIdx=${result.lastHeaderLineIdx}, match=${result.matchedKeywords} keywords\n`;
+          report += `   items trong block: ${result.allHeaderItems.length}\n`;
+          const bounds = buildColumnBounds(result.allHeaderItems, result.allHeaderItems.length);
+          const numCols = bounds.length - 1;
+          report += `   Số cột detected: ${numCols}\n`;
+          report += `   colBounds = [${bounds.map(x => x === Infinity ? '∞' : Math.round(x)).join(', ')}]\n`;
+
+          // ── Gợi ý config template ──────────────────────────────────────────
+          report += `\n${'═'.repeat(60)}\n`;
+          report += `💡 GỢI Ý CONFIG TEMPLATE (copy gửi để tạo ngân hàng mới)\n`;
+          report += `${'═'.repeat(60)}\n`;
+
+          // Lấy tên cột từ dòng Y cao nhất trong block
+          const topLine = result.allHeaderItems.length > 0
+            ? [...result.allHeaderItems].sort((a,b) => b.transform[5] - a.transform[5]).slice(0, 1)
+            : [];
+
+          // Lấy tên header từ cluster items
+          const sortedItems = [...result.allHeaderItems].sort((a,b) => a.transform[4] - b.transform[4]);
+          const clusters2 = [];
+          let cur2 = [sortedItems[0]];
+          for (let i = 1; i < sortedItems.length; i++) {
+            const pr = cur2[cur2.length-1].transform[4] + (cur2[cur2.length-1].width||15);
+            if (sortedItems[i].transform[4] - pr > 10) { clusters2.push(cur2); cur2=[sortedItems[i]]; }
+            else cur2.push(sortedItems[i]);
+          }
+          clusters2.push(cur2);
+
+          // Tìm tên từ dòng Y cao nhất
+          const allLines2 = groupItemsByY(result.allHeaderItems);
+          const topLineItems = allLines2.length > 0
+            ? allLines2.reduce((a,b) => a.y > b.y ? a : b).items
+            : result.allHeaderItems;
+
+          const headerNames = clusters2.map((cluster, ci) => {
+            const clX  = Math.min(...cluster.map(i => i.transform[4]));
+            const nxX  = ci < clusters2.length-1 ? Math.min(...clusters2[ci+1].map(i=>i.transform[4])) : Infinity;
+            const cell = topLineItems.filter(i => i.transform[4] >= clX-12 && i.transform[4] < nxX-12);
+            return cell.map(i=>i.str.trim()).join(' ').trim() || `Cột ${ci+1}`;
+          });
+
+          report += `  Số cột: ${numCols}\n`;
+          report += `  Tên cột (dòng VN):\n`;
+          headerNames.forEach((h,i) => {
+            const x = Math.round(bounds[i]);
+            report += `    [${i}] X=${x.toString().padStart(4)} → "${h}"\n`;
+          });
+          report += `\n  colBounds (dùng để map dữ liệu):\n`;
+          report += `    [${bounds.slice(0,-1).map(x=>Math.round(x)).join(', ')}, Infinity]\n`;
+
+          // Gợi ý colTypes
+          const types = headerNames.map(h => {
+            if (/ngày|date/i.test(h)) return "'date'";
+            if (/phát\s*sinh|nợ|có|debit|credit|tiền|dư/i.test(h)) return "'amount'";
+            return "'text'";
+          });
+          report += `\n  colTypes gợi ý:\n`;
+          report += `    [${types.join(', ')}]\n`;
+          report += `${'═'.repeat(60)}\n`;
+        } else {
+          report += `\n❌ findHeaderBlock() → KHÔNG TÌM THẤY trên trang ${p}\n`;
+          let maxKw = 0, maxLine = '';
+          for (const line of lines) {
+            const t = line.items.map(i => i.str).join(' ');
+            let kw = 0;
+            for (const re of AUTO_HEADER_KEYWORDS) if (re.test(t)) kw++;
+            if (kw > maxKw) { maxKw = kw; maxLine = t.substring(0, 100); }
+          }
+          report += `   Best match: ${maxKw} keywords → "${maxLine}"\n`;
+        }
+        report += '\n';
+      }
+
+      output.textContent = report;
+      e.target.value = ''; // reset input
+    } catch (err) {
+      output.textContent = `❌ Lỗi: ${err.message}\n${err.stack}`;
+    }
+  });
+
+  function copyDebug() {
+    const text = document.getElementById('debugOutput').textContent;
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = event.target;
+      btn.textContent = '✓ Copied!';
+      setTimeout(() => btn.textContent = 'Copy', 2000);
+    });
+  }
+
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+</body>
+</html>
